@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>좌석 배치</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- Header -->
+  <div class="header">
+    <h1>좌석 배치</h1>
+    <span id="storageUsage"></span>
+    <button id="addFloorBtn" class="btn-primary">도면 추가</button>
+    <button id="addPeopleBtn" class="btn-primary">인원 추가</button>
+    <button id="areaAssignBtn">영역 배치</button>
+    <button id="fileLinkBtn">파일 연동</button>
+    <span id="fileLinkStatus"></span>
+    <button id="fileSaveBtn" style="display:none;">저장</button>
+    <button id="exportImageBtn">이미지 저장</button>
+    <button id="importBtn">가져오기</button>
+    <button id="resetBtn" class="btn-danger">초기화</button>
+  </div>
+
+  <!-- Hidden file inputs -->
+  <input type="file" id="floorFileInput" accept="image/*,.pdf">
+  <input type="file" id="peopleFileInput" accept=".csv,.xlsx,.xls">
+  <input type="file" id="importFileInput" accept=".json">
+
+  <!-- Main layout -->
+  <div class="app-layout">
+
+    <!-- Main area (왼쪽) -->
+    <div class="main-area">
+      <!-- Floor tabs -->
+      <div class="floor-tabs" id="floorTabs"></div>
+
+      <!-- 인원 배치 플로팅 패널 -->
+      <div id="placementPanel" class="placement-panel collapsed">
+        <button id="placementToggle" class="placement-toggle-btn">
+          인원 배치 <span id="placementCount">(0)</span> <span class="placement-arrow">◀</span>
+        </button>
+        <div class="placement-panel-content">
+          <div class="placement-panel-info">
+            프로젝트/업체를 도면에 드래그하여 배치
+          </div>
+          <div id="placementList"></div>
+        </div>
+      </div>
+
+      <!-- Floor viewport -->
+      <div class="floor-viewport">
+        <div id="floorContainer">
+          <img id="floorImage" style="display:none;" alt="도면">
+          <div id="markerLayer"></div>
+        </div>
+        <div id="emptyFloorMsg">
+          <div class="icon">📋</div>
+          <div>도면을 추가해주세요</div>
+          <div style="font-size:12px;">PDF 또는 이미지 파일을 업로드할 수 있습니다</div>
+        </div>
+      </div>
+
+      <!-- Zoom bar -->
+      <div class="zoom-bar">
+        <span>줌:</span>
+        <button id="zoomOut">−</button>
+        <span id="zoomLevel">100%</span>
+        <button id="zoomIn">+</button>
+        <button id="zoomFit">맞춤</button>
+        <span class="zoom-divider"></span>
+        <span>핀:</span>
+        <input type="range" id="markerSizeSlider" min="50" max="200" value="100" step="10">
+        <span id="markerSizeLabel">100%</span>
+        <button id="rearrangeBtn" title="겹치는 마커를 자동 재정렬">재정렬</button>
+      </div>
+    </div>
+
+    <!-- Sidebar (오른쪽) -->
+    <div class="sidebar">
+
+      <!-- 상단: 인원 통계 -->
+      <div class="sidebar-stats">
+        <div class="sidebar-section-header">인원 통계</div>
+        <div id="statsTableWrap"></div>
+      </div>
+
+      <div class="sidebar-divider"></div>
+
+      <!-- 하단: 인원 검색 & 정보 -->
+      <div class="sidebar-tool">
+        <div class="sidebar-search">
+          <input type="text" id="searchInput" placeholder="이름 / 업체 / 프로젝트 검색...">
+        </div>
+        <div class="sidebar-tool-content">
+
+          <!-- 상세 보기 -->
+          <div id="personDetail" class="person-detail" style="display:none;">
+            <button class="detail-back" id="detailBack">← 목록</button>
+            <div id="detailContent"></div>
+          </div>
+
+          <!-- 전체 인원 목록 (읽기 전용) -->
+          <div id="personListView">
+            <div id="allPersonList"></div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- Overlap warning toast -->
+  <div id="overlapWarning">겹침! 이 위치에는 배치할 수 없습니다.</div>
+
+  <!-- Area selection rectangle -->
+  <div id="selectionRect" style="display:none;"></div>
+
+  <!-- Group select modal for area assign -->
+  <div id="teamModal" class="modal-overlay" style="display:none;">
+    <div class="modal">
+      <h3>프로젝트 선택</h3>
+      <div id="teamModalInfo" class="modal-info"></div>
+      <div id="teamModalList" class="modal-list"></div>
+      <div class="modal-actions">
+        <button id="teamModalCancel">취소</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 영역에 인원 추가 모달 -->
+  <div id="addToZoneModal" class="modal-overlay" style="display:none;">
+    <div class="modal">
+      <h3 id="addToZoneTitle">영역에 인원 추가</h3>
+      <div id="addToZoneList" class="modal-list"></div>
+      <div class="modal-actions">
+        <button id="addToZoneCancel">취소</button>
+        <button id="addToZoneConfirm" class="btn-confirm">추가</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 인원 직접 입력 모달 -->
+  <div id="addBulkModal" class="modal-overlay" style="display:none;">
+    <div class="modal modal-wide">
+      <h3>여러 명 추가</h3>
+      <div class="modal-info">한 줄에 한 명씩 입력. 형식: <b>이름, 업체, 프로젝트, 직급</b></div>
+      <textarea id="addBulkText" rows="10" placeholder="홍길동, A업체, 프로젝트X, 팀장
+김철수, B업체, 프로젝트X, 사원
+이영희, A업체, 프로젝트Y, 대리"></textarea>
+      <div class="add-bulk-preview" id="addBulkPreview"></div>
+      <div class="modal-actions">
+        <button id="addBulkCancel">취소</button>
+        <button id="addBulkConfirm" class="btn-confirm">추가</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Libraries (로컬) -->
+  <script src="lib/pdf.min.js"></script>
+  <script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
+  </script>
+  <script src="lib/xlsx.full.min.js"></script>
+  <script src="lib/html2canvas.min.js"></script>
+
+  <!-- App scripts (order matters) -->
+  <script src="js/storage.js"></script>
+  <script src="js/floor.js"></script>
+  <script src="js/people.js"></script>
+  <script src="js/drag.js"></script>
+  <script src="js/export.js"></script>
+  <script src="js/app.js"></script>
+
+</body>
+</html>
